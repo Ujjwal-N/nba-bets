@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NBA Live Bets</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #1a1a2e; color: #eee; font-family: 'Courier New', monospace; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  h1 { font-size: 2rem; margin-bottom: 0.5rem; color: #e94560; }
+
+  #join-screen { text-align: center; }
+  #join-screen input { display: block; margin: 0.5rem auto; padding: 0.5rem 1rem; font-size: 1rem; border: 2px solid #e94560; background: #16213e; color: #eee; border-radius: 6px; width: 320px; }
+  #join-screen input.wallet-input { border-color: #4ecca3; font-size: 0.8rem; }
+  #join-screen button { margin-top: 0.5rem; padding: 0.5rem 2rem; font-size: 1.1rem; background: #e94560; color: #fff; border: none; border-radius: 6px; cursor: pointer; }
+  #join-screen button:hover { background: #c73650; }
+  .hint { color: #666; font-size: 0.75rem; margin-top: 0.2rem; }
+
+  #game-screen { display: none; width: 95%; max-width: 1200px; }
+
+  .header { text-align: center; margin-bottom: 0.5rem; }
+  .header .teams { font-size: 1.3rem; font-weight: bold; color: #e94560; }
+  .header .score-line { font-size: 2rem; font-weight: bold; margin: 0.2rem 0; }
+  .header .score-home { color: #ffd700; }
+  .header .score-away { color: #00bfff; }
+  .header .info-line { font-size: 0.85rem; color: #888; display: flex; justify-content: center; gap: 1rem; }
+  .header .balance { font-size: 1.1rem; color: #4ecca3; font-weight: bold; transition: all 0.3s; }
+  .header .balance.flash-green { color: #fff; background: #4ecca3; padding: 0.1rem 0.5rem; border-radius: 4px; }
+  .header .balance.flash-red { color: #fff; background: #e94560; padding: 0.1rem 0.5rem; border-radius: 4px; }
+  .usdc-badge { color: #4ecca3; font-size: 0.75rem; background: rgba(78,204,163,0.15); padding: 0.1rem 0.4rem; border-radius: 3px; }
+
+  .main-layout { display: flex; gap: 0.75rem; height: 480px; }
+  #video-container { flex: 1.4; background: #000; border-radius: 8px; overflow: hidden; }
+  #video-container iframe { width: 100%; height: 100%; }
+
+  .right-panel { flex: 1; display: flex; flex-direction: column; }
+  .tabs { display: flex; gap: 0; }
+  .tab { flex: 1; padding: 0.5rem; text-align: center; font-size: 0.85rem; font-weight: bold; cursor: pointer; background: #16213e; border: 1px solid #333; color: #888; }
+  .tab:first-child { border-radius: 8px 0 0 0; }
+  .tab:last-child { border-radius: 0 8px 0 0; }
+  .tab.active { background: #0f3460; color: #e94560; border-bottom-color: #0f3460; }
+  .tab-content { display: none; flex: 1; overflow: hidden; }
+  .tab-content.active { display: flex; flex-direction: column; }
+
+  /* Bets feed */
+  #bets-feed { flex: 1; overflow-y: auto; padding: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
+  .bet-card { background: #16213e; border: 2px solid #e94560; border-radius: 8px; padding: 0.6rem; animation: slideIn 0.3s ease-out; }
+  .bet-card.resolved-win { border-color: #4ecca3; background: rgba(78,204,163,0.08); }
+  .bet-card.resolved-lose { border-color: #555; background: rgba(233,69,96,0.05); opacity: 0.7; }
+  .bet-card.resolved-skip { border-color: #333; opacity: 0.5; }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+
+  .bet-prompt { font-size: 0.95rem; font-weight: bold; margin-bottom: 0.4rem; color: #fff; }
+  .bet-sub { font-size: 0.75rem; color: #888; margin-bottom: 0.4rem; }
+  .bet-options { display: flex; gap: 0.4rem; margin-bottom: 0.4rem; }
+  .bet-btn { flex: 1; padding: 0.5rem; font-size: 0.9rem; font-family: inherit; border: 2px solid #555; background: #0f3460; color: #eee; border-radius: 6px; cursor: pointer; transition: all 0.2s; }
+  .bet-btn:hover:not(:disabled) { background: #e94560; border-color: #e94560; }
+  .bet-btn.picked { background: #e94560; border-color: #e94560; }
+  .bet-btn.correct { background: #4ecca3; border-color: #4ecca3; color: #000; font-weight: bold; }
+  .bet-btn.wrong { background: #444; border-color: #444; color: #888; opacity: 0.5; }
+  .bet-btn:disabled { cursor: default; }
+  .bet-timer { height: 3px; background: #333; border-radius: 2px; overflow: hidden; }
+  .bet-timer-bar { height: 100%; background: #e94560; transition: width 0.25s linear; }
+  .bet-status { font-size: 0.75rem; color: #888; margin-top: 0.3rem; text-align: center; }
+  .bet-result-line { font-size: 0.85rem; font-weight: bold; text-align: center; margin-top: 0.3rem; padding: 0.25rem; border-radius: 4px; }
+  .bet-result-line.win { color: #4ecca3; }
+  .bet-result-line.lose { color: #e94560; }
+  .bet-result-line.skip { color: #666; }
+
+  /* Toast */
+  #result-toast { position: fixed; top: 1rem; right: 1rem; padding: 0.75rem 1.5rem; border-radius: 8px; font-family: inherit; font-size: 1.1rem; font-weight: bold; z-index: 1000; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+  #result-toast.show { opacity: 1; }
+  #result-toast.win { background: #4ecca3; color: #000; box-shadow: 0 0 20px rgba(78,204,163,0.5); }
+  #result-toast.lose { background: #e94560; color: #fff; box-shadow: 0 0 20px rgba(233,69,96,0.4); }
+  #result-toast.push { background: #444; color: #aaa; }
+
+  /* PBP Feed */
+  #feed { background: #16213e; border: 1px solid #333; border-radius: 8px; padding: 0.5rem; flex: 1; overflow-y: auto; }
+  .event { padding: 0.3rem 0.4rem; border-bottom: 1px solid #222; font-size: 0.8rem; border-radius: 3px; }
+  .event.active { background: rgba(233, 69, 96, 0.12); }
+  .event .meta { color: #888; font-size: 0.7rem; }
+  .event .desc { margin-top: 0.1rem; }
+  .event .score { color: #e94560; font-weight: bold; float: right; }
+  .event.home .desc { color: #ffd700; }
+  .event.away .desc { color: #00bfff; }
+  .event.scoring { border-left: 3px solid #e94560; }
+</style>
+</head>
+<body>
+
+<div id="result-toast"></div>
+
+<div id="join-screen">
+  <h1>NBA Live Bets</h1>
+  <p style="color:#888; margin-bottom:0.5rem;">Bet against the house on live plays</p>
+  <input id="name-input" type="text" placeholder="Your name" autofocus>
+  <input id="wallet-input" class="wallet-input" type="text" placeholder="Tempo wallet address (0x...)" >
+  <p class="hint">Tempo wallet — real USDC payouts on wins</p>
+  <button onclick="joinGame()">Start Watching</button>
+</div>
+
+<div id="game-screen">
+  <div class="header">
+    <div class="teams" id="teams-label"></div>
+    <div class="score-line">
+      <span class="score-home" id="home-score">0</span>
+      <span style="color:#888"> - </span>
+      <span class="score-away" id="away-score">0</span>
+    </div>
+    <div class="info-line">
+      <span class="balance" id="balance-label"></span>
+      <span id="usdc-badge" style="display:none" class="usdc-badge">USDC LIVE</span>
+    </div>
+  </div>
+  <div class="main-layout">
+    <div id="video-container"></div>
+    <div class="right-panel">
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab('bets')">BETS</div>
+        <div class="tab" onclick="switchTab('pbp')">PLAY-BY-PLAY</div>
+      </div>
+      <div id="tab-bets" class="tab-content active">
+        <div id="bets-feed"></div>
+      </div>
+      <div id="tab-pbp" class="tab-content">
+        <div id="feed"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let ws = null;
+let playerName = '';
+let walletAddress = '';
+let gameData = null;
+let ytPlayer = null;
+let syncInterval = null;
+let lastEventIndex = -1;
+let balance = 10;
+let activeBet = null;
+let betDeadline = 0;
+let myPick = null;
+
+async function loadGameData() {
+  const resp = await fetch('/api/game');
+  gameData = await resp.json();
+}
+
+function initYouTube(videoId) {
+  const tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(tag);
+  window.onYouTubeIframeAPIReady = () => {
+    ytPlayer = new YT.Player('video-container', {
+      videoId: videoId,
+      playerVars: { autoplay: 1, controls: 1, rel: 0, modestbranding: 1, start: 20 },
+      events: {
+        onStateChange: (e) => {
+          if (e.data === YT.PlayerState.PLAYING && !syncInterval) startSync();
+          else if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED) stopSync();
+        }
+      }
+    });
+  };
+}
+
+function startSync() { if (!syncInterval) syncInterval = setInterval(syncTick, 250); }
+function stopSync() { if (syncInterval) { clearInterval(syncInterval); syncInterval = null; } }
+
+function syncTick() {
+  if (!ytPlayer || !gameData) return;
+  const t = ytPlayer.getCurrentTime();
+
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ action: 'video_time', time: t }));
+  }
+
+  const q1Events = gameData.events.filter(e => e.period === 1);
+  for (let i = lastEventIndex + 1; i < q1Events.length; i++) {
+    const evt = q1Events[i];
+    if (evt.video_offset !== null && t >= evt.video_offset) {
+      showEvent(evt);
+      lastEventIndex = i;
+      document.getElementById('home-score').textContent = evt.home_score;
+      document.getElementById('away-score').textContent = evt.away_score;
+    } else { break; }
+  }
+
+  if (activeBet && betDeadline > 0) {
+    const card = document.getElementById(`bet-${activeBet.bet_id}`);
+    const bar = card && card.querySelector('.bet-timer-bar');
+    if (bar) {
+      const remaining = Math.max(0, betDeadline - t);
+      const total = betDeadline - (activeBet.opened_at || betDeadline - 12);
+      bar.style.width = (total > 0 ? (remaining / total) * 100 : 0) + '%';
+    }
+  }
+}
+
+function showEvent(evt) {
+  const feed = document.getElementById('feed');
+  const isScoring = evt.event_type === 'made_shot' || evt.event_type === 'free_throw';
+  const div = document.createElement('div');
+  div.className = `event ${evt.team}${isScoring ? ' scoring' : ''}`;
+  const score = isScoring ? `${evt.home_score} - ${evt.away_score}` : '';
+  div.innerHTML = `<span class="meta">Q${evt.period} ${evt.clock}</span> <span class="desc">${evt.description}</span>${score ? ` <span class="score">${score}</span>` : ''}`;
+  const prev = feed.querySelector('.event.active');
+  if (prev) prev.classList.remove('active');
+  div.classList.add('active');
+  feed.appendChild(div);
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function updateBalance(newBalance) {
+  const diff = newBalance - balance;
+  balance = newBalance;
+  const el = document.getElementById('balance-label');
+  el.textContent = `$${balance.toFixed(2)}`;
+  el.classList.remove('flash-green', 'flash-red');
+  if (diff > 0) { el.classList.add('flash-green'); setTimeout(() => el.classList.remove('flash-green'), 1500); }
+  else if (diff < 0) { el.classList.add('flash-red'); setTimeout(() => el.classList.remove('flash-red'), 1500); }
+}
+
+function showBet(bet) {
+  activeBet = { ...bet, status: 'open' };
+  myPick = null;
+  betDeadline = bet.deadline;
+  switchTab('bets');
+
+  const feed = document.getElementById('bets-feed');
+  const card = document.createElement('div');
+  card.className = 'bet-card';
+  card.id = `bet-${bet.bet_id}`;
+
+  const payouts = { 'Yes': bet.yes_payout || 0.01, 'No': bet.no_payout || 0.01 };
+  card.innerHTML = `
+    <div class="bet-prompt">${bet.prompt}</div>
+    <div class="bet-sub">Pick a side — risk what you'd win</div>
+    <div class="bet-options">
+      ${bet.options.map(opt => `<button class="bet-btn" data-bet="${bet.bet_id}" data-pick="${opt}">${opt}<br><span style="font-size:0.7rem;color:#4ecca3">${payouts[opt] < 0.01 ? '<1' : payouts[opt].toFixed(2)}¢</span></button>`).join('')}
+    </div>
+    <div class="bet-timer"><div class="bet-timer-bar" style="width:100%"></div></div>
+    <div class="bet-status">Place your bet!</div>
+  `;
+  card.querySelectorAll('.bet-btn').forEach(btn => {
+    btn.onclick = () => placeBet(bet.bet_id, btn.dataset.pick, card);
+  });
+  feed.prepend(card);
+  feed.scrollTop = 0;
+}
+
+function placeBet(betId, pick, card) {
+  if (myPick) return;
+  myPick = pick;
+  ws.send(JSON.stringify({ action: 'place_bet', bet_id: betId, pick: pick }));
+  card.querySelectorAll('.bet-btn').forEach(btn => {
+    if (btn.dataset.pick === pick) btn.classList.add('picked');
+    btn.disabled = true;
+  });
+  card.querySelector('.bet-status').textContent = `You picked: ${pick}`;
+}
+
+function lockBet(betId) {
+  const card = document.getElementById(`bet-${betId}`);
+  if (!card) return;
+  card.querySelectorAll('.bet-btn').forEach(b => b.disabled = true);
+  const bar = card.querySelector('.bet-timer-bar');
+  if (bar) bar.style.width = '0%';
+  const status = card.querySelector('.bet-status');
+  if (status) status.textContent = myPick ? 'Locked! Waiting...' : 'Closed';
+}
+
+function resolveBet(msg) {
+  const card = document.getElementById(`bet-${msg.bet_id}`);
+  const myResult = (msg.player_results && msg.player_results[playerName]) || 0;
+  const absResult = Math.abs(myResult);
+  const tempoSent = msg.tempo_status && msg.tempo_status[playerName] === 'sent';
+
+  const toast = document.getElementById('result-toast');
+  if (!myPick) {
+    toast.textContent = `${msg.answer} — skipped`;
+    toast.className = 'push show';
+  } else if (myResult > 0) {
+    toast.textContent = `WON +${absResult.toFixed(2)}¢${tempoSent ? ' · USDC sent!' : ''}`;
+    toast.className = 'win show';
+  } else {
+    toast.textContent = `LOST -${absResult.toFixed(2)}¢`;
+    toast.className = 'lose show';
+  }
+  setTimeout(() => { toast.className = ''; }, 3000);
+
+  if (card) {
+    card.querySelectorAll('.bet-btn').forEach(btn => {
+      btn.disabled = true;
+      if (btn.dataset.pick === msg.answer) btn.classList.add('correct');
+      else btn.classList.add('wrong');
+    });
+    const timer = card.querySelector('.bet-timer');
+    if (timer) timer.remove();
+
+    const resultDiv = document.createElement('div');
+    if (!myPick) {
+      card.className = 'bet-card resolved-skip';
+      resultDiv.className = 'bet-result-line skip';
+      resultDiv.textContent = `Answer: ${msg.answer}`;
+    } else if (myResult > 0) {
+      card.className = 'bet-card resolved-win';
+      resultDiv.className = 'bet-result-line win';
+      resultDiv.textContent = `WON +${absResult.toFixed(2)}¢${tempoSent ? ' · USDC sent' : ''}`;
+    } else {
+      card.className = 'bet-card resolved-lose';
+      resultDiv.className = 'bet-result-line lose';
+      resultDiv.textContent = `LOST -${absResult.toFixed(2)}¢`;
+    }
+    const status = card.querySelector('.bet-status');
+    if (status) status.replaceWith(resultDiv);
+  }
+
+  if (msg.balances && msg.balances[playerName] !== undefined) {
+    updateBalance(msg.balances[playerName]);
+  }
+  activeBet = null;
+  myPick = null;
+}
+
+async function joinGame() {
+  playerName = document.getElementById('name-input').value.trim();
+  if (!playerName) return;
+  walletAddress = document.getElementById('wallet-input').value.trim();
+
+  await loadGameData();
+  ws = new WebSocket(`ws://${location.host}/ws/${encodeURIComponent(playerName)}`);
+
+  ws.onopen = () => {
+    document.getElementById('join-screen').style.display = 'none';
+    document.getElementById('game-screen').style.display = 'block';
+    if (walletAddress) {
+      ws.send(JSON.stringify({ action: 'set_wallet', address: walletAddress }));
+    }
+    initYouTube(gameData.video_id);
+  };
+  ws.onmessage = (e) => handleMessage(JSON.parse(e.data));
+  ws.onclose = () => {};
+}
+
+function handleMessage(msg) {
+  switch (msg.type) {
+    case 'welcome':
+      document.getElementById('teams-label').textContent = `${msg.home_full} vs ${msg.away_full}`;
+      updateBalance(msg.balance);
+      break;
+    case 'wallet_set':
+      document.getElementById('usdc-badge').style.display = 'inline';
+      break;
+    case 'bet_open':
+      showBet(msg);
+      break;
+    case 'bet_picked':
+      break;
+    case 'bet_locked':
+      lockBet(msg.bet_id);
+      break;
+    case 'bet_resolved':
+      resolveBet(msg);
+      break;
+  }
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  if (tab === 'bets') {
+    document.querySelector('.tabs .tab:first-child').classList.add('active');
+    document.getElementById('tab-bets').classList.add('active');
+  } else {
+    document.querySelector('.tabs .tab:last-child').classList.add('active');
+    document.getElementById('tab-pbp').classList.add('active');
+  }
+}
+
+document.getElementById('name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('wallet-input').focus(); });
+document.getElementById('wallet-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame(); });
+</script>
+</body>
+</html>
